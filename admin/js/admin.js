@@ -23,7 +23,7 @@ function canAssistantDraft(){ return currentRole === "assistant"; }
 function on(id, ev, fn){ const el=$(id); if(el) el.addEventListener(ev, fn); }
 
 on("loginBtn","click",async()=>{
-  try{ $("loginBtn").disabled=true; $("loginBtn").textContent="登入中..."; await signInWithPopup(auth,provider); }
+  try{ $("loginBtn").disabled=true; $("loginBtn").textContent="登入中..."; await auth.authStateReady(); if(!auth.currentUser) await signInWithPopup(auth,provider); }
   catch(e){ console.error(e); alert("Google 登入失敗：\n"+(e.message||e.code)); }
   finally{ $("loginBtn").disabled=false; $("loginBtn").textContent="使用 Google 登入"; }
 });
