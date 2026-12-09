@@ -1,5 +1,5 @@
 import { db, auth } from "../../shared/js/firebase-app.js";
-import { allowedAdmins, uploadServiceConfig, aiServiceConfig } from "../../shared/js/firebase-config.js";
+import { allowedAdmins, uploadServiceConfig } from "../../shared/js/firebase-config.js";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDoc, setDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
@@ -9,12 +9,6 @@ const provider = new GoogleAuthProvider();
 let announcements = [], adminKeyword = "", uploadedImages = [], uploadedFiles = [], staffUsers = [], currentUser = null, currentRole = "guest";
 const builtInSuperAdmins = (allowedAdmins || []).map(normalizeEmail);
 
-const templates = {
-  activity: { category:"活動", content:"📢【活動通知】\n\n活動名稱：\n活動日期：\n活動地點：\n參加對象：\n報名方式：\n注意事項：\n聯絡窗口：" },
-  scholarship: { category:"獎助學金", content:"🎓【獎助學金申請通知】\n\n申請資格：\n申請期限：\n申請方式：\n應備文件：\n注意事項：\n聯絡窗口：" },
-  course: { category:"修課通知", content:"📚【修課通知】\n\n適用對象：\n重要時程：\n辦理方式：\n注意事項：\n相關連結／附件：\n聯絡窗口：" },
-  general: { category:"公告", content:"📢【公告】\n\n說明：\n辦理方式：\n注意事項：\n聯絡窗口：" }
-};
 function normalizeEmail(email){ return String(email || "").trim().toLowerCase(); }
 function roleLabel(role){ return role==="superAdmin" ? "👑 超級管理員" : role==="teacher" ? "👨‍🏫 老師" : role==="assistant" ? "📝 助理" : "未授權"; }
 function isSuperAdmin(){ return currentRole === "superAdmin"; }
@@ -104,7 +98,6 @@ on("addStaffBtn","click",async()=>{
 
 document.addEventListener("click",async e=>{
   const nav=e.target.closest(".nav-item"); if(nav) return showView(nav.dataset.view);
-  const aiBtn=e.target.closest(".ai-action"); if(aiBtn) return runAi(aiBtn.dataset.ai);
   const editStaff=e.target.closest("[data-edit-staff]"); if(editStaff){ const u=findStaffByEmail(editStaff.dataset.editStaff); if(u){ $("staffName").value=u.name||""; $("staffEmail").value=normalizeEmail(u.email); $("staffRole").value=u.role||"teacher"; } return; }
   const removeStaff=e.target.closest("[data-remove-staff]"); if(removeStaff){ if(!isSuperAdmin()) return alert("只有超級管理員可以移除老師。"); const email=normalizeEmail(removeStaff.dataset.removeStaff); if(builtInSuperAdmins.includes(email)) return alert("內建最高管理員不可移除。"); if(!confirm("確定移除這位人員？\n"+email)) return; staffUsers=staffUsers.filter(u=>normalizeEmail(u.email)!==email); await saveStaffUsers(true); return; }
   const editBtn=e.target.closest("[data-edit]"); if(editBtn) return editPost(editBtn.dataset.edit);
@@ -121,15 +114,15 @@ function listenPosts(){
   if(unsubscribe) return;
   unsubscribe=onSnapshot(query(collection(db,"announcements"),orderBy("date","desc")),snap=>{
     announcements=snap.docs.map(d=>({id:d.id,...d.data()}));
-    updateStats(); renderList(); renderRecent(); renderLibrary(); renderCapacity();
+    updateStats(); renderList(); renderRecent(); renderLibrary();
   },err=>{ console.error(err); alert("讀取公告失敗：\n"+err.message); });
 }
 function showView(view){
+  if(!["dashboard", "posts", "library"].includes(view)) return;
   document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
   document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));
   $("view-"+view)?.classList.remove("hidden");
-  $("pageTitle").textContent={dashboard:"儀表板",posts:"公告管理",library:"附件中心",capacity:"容量管理",settings:"系統設定"}[view]||"管理平台";
-  if(view==="settings") renderStaffList();
+  $("pageTitle").textContent={dashboard:"儀表板",posts:"公告管理",library:"附件中心"}[view]||"管理平台";
 }
 
 
@@ -185,35 +178,9 @@ function renderPreviews(){
   $("imagePreview").innerHTML=uploadedImages.map((x,i)=>`<div class="preview-item"><img src="${normalizePreviewUrl(x.url)}"><div>${esc(x.name)}</div><button type="button" class="remove-mini" data-img="${i}">移除</button></div>`).join("");
   $("filePreview").innerHTML=uploadedFiles.map((x,i)=>`<div class="preview-item"><strong>📎 ${esc(x.name)}</strong><br><small>${Math.round((x.size||0)/1024)} KB</small><button type="button" class="remove-mini" data-file="${i}">移除</button></div>`).join("");
 }
-on("refreshCapacityBtn","click",renderCapacity);
 on("resetBtn","click",resetForm); on("previewBtn","click",showPreviewFromForm); on("lineBtn","click",copyLineTextFromForm);
-on("closePreviewBtn","click",()=>$("previewModal").classList.add("hidden")); on("closeAiBtn","click",()=>$("aiModal").classList.add("hidden"));
-on("applyAiBtn","click",()=>{ if($("aiResult").value.trim()) $("content").value=$("aiResult").value.trim(); $("aiModal").classList.add("hidden"); });
-on("copyAiBtn","click",async()=>{ await navigator.clipboard.writeText($("aiResult").value); alert("已複製"); });
+on("closePreviewBtn","click",()=>$("previewModal").classList.add("hidden"));
 on("adminSearch","input",e=>{ adminKeyword=e.target.value.trim(); renderList(); });
-on("templateSelect","change",e=>{ const t=templates[e.target.value]; if(!t) return; if($("content").value.trim()&&!confirm("套用模板會覆蓋目前內容，確定嗎？")) return; $("category").value=t.category; $("content").value=t.content; });
-
-async function runAi(mode){
-  const data=currentFormData();
-  const customInstruction=$("aiCustomInstruction")?.value.trim()||"";
-  const source=`標題：${data.title}\n分類：${data.category}\n發布日期：${data.date}\n截止日期：${data.deadline||"無"}\n\n內容：\n${data.content}`;
-  if(!data.content.trim()&&!data.title.trim()) return alert("請先輸入標題或公告內容，再使用 AI。");
-  try{
-    $("aiResult").value="AI 產生中，請稍候..."; $("aiModal").classList.remove("hidden");
-    const response=await fetch(`${aiServiceConfig.baseUrl.replace(/\/$/,"")}/ai/announcement`,{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({text:source,mode,customInstruction})
-    });
-    const json=await response.json().catch(()=>({}));
-    if(!response.ok||json.success===false) throw new Error(json.error||`AI 服務回應錯誤（${response.status}）`);
-    $("aiResult").value=json.polished||"AI 沒有回傳文字。";
-  }catch(e){
-    console.error(e);
-    $("aiResult").value=`AI 產生失敗：${e.message}\n\n原始公告內容仍保留在編輯欄位，請稍後再試。`;
-  }
-}
-
 
 function formatBytes(bytes){
   const n = Number(bytes || 0);
@@ -221,81 +188,6 @@ function formatBytes(bytes){
   if(n >= 1024*1024) return (n/1024/1024).toFixed(1)+" MB";
   if(n >= 1024) return (n/1024).toFixed(1)+" KB";
   return n+" B";
-}
-function fileKind(file){
-  const name = (file.name || file.url || "").toLowerCase();
-  const type = (file.type || "").toLowerCase();
-  if(type.startsWith("image/") || /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(name)) return "圖片";
-  if(type.includes("pdf") || /\.pdf$/i.test(name)) return "PDF";
-  if(/\.(doc|docx)$/i.test(name)) return "Word";
-  if(/\.(xls|xlsx|csv)$/i.test(name)) return "Excel";
-  if(/\.(ppt|pptx)$/i.test(name)) return "PowerPoint";
-  return "其他";
-}
-function fileYear(file, post){
-  const url = file.url || "";
-  const m = url.match(/uploads\/(\d{4})\//);
-  if(m) return m[1];
-  return String(post.date || "").slice(0,4) || "未分類";
-}
-function allFiles(){
-  return announcements.flatMap(post => (post.files || []).map((file, index) => ({...file, postId:post.id, postTitle:post.title, postDate:post.date, index})));
-}
-function getCapacityStats(){
-  const files = allFiles();
-  const knownTotal = files.reduce((sum, f)=>sum + Number(f.size || 0), 0);
-  const byType = {};
-  const byYear = {};
-  for(const f of files){
-    const type = fileKind(f);
-    const year = fileYear(f, {date:f.postDate});
-    byType[type] = (byType[type] || 0) + Number(f.size || 0);
-    byYear[year] = (byYear[year] || 0) + Number(f.size || 0);
-  }
-  const sortedLargest = [...files].sort((a,b)=>Number(b.size||0)-Number(a.size||0)).slice(0,10);
-  return {files, knownTotal, byType, byYear, sortedLargest};
-}
-function capacityStatusByMb(mb){
-  if(mb >= 900) return {light:"🔴", text:"容量快滿", cls:"danger"};
-  if(mb >= 700) return {light:"🟡", text:"容量注意", cls:"warn"};
-  return {light:"🟢", text:"容量正常", cls:"ok"};
-}
-async function fetchRepoSizeMb(){
-  const data=await uploadServiceRequest("/repo-stats");
-  return Number(data.sizeMb||0);
-}
-async function renderCapacity(){
-  const stats = getCapacityStats();
-  const files = stats.files;
-  if($("capPostCount")) $("capPostCount").textContent = announcements.length;
-  if($("capFileCount")) $("capFileCount").textContent = files.length;
-  if($("capKnownSize")) $("capKnownSize").textContent = formatBytes(stats.knownTotal);
-  if($("capLargestFile")) $("capLargestFile").textContent = stats.sortedLargest[0] ? formatBytes(stats.sortedLargest[0].size || 0) : "-";
-
-  if($("typeStats")){
-    const entries = Object.entries(stats.byType).sort((a,b)=>b[1]-a[1]);
-    $("typeStats").innerHTML = entries.length ? entries.map(([k,v])=>`<div class="stat-line"><span>${esc(k)}</span><strong>${formatBytes(v)}</strong></div>`).join("") : '<div class="empty">目前沒有附件</div>';
-  }
-  if($("yearStats")){
-    const entries = Object.entries(stats.byYear).sort((a,b)=>String(b[0]).localeCompare(String(a[0])));
-    $("yearStats").innerHTML = entries.length ? entries.map(([k,v])=>`<div class="stat-line"><span>${esc(k)}</span><strong>${formatBytes(v)}</strong></div>`).join("") : '<div class="empty">目前沒有附件</div>';
-  }
-  if($("largestFilesList")){
-    $("largestFilesList").innerHTML = stats.sortedLargest.length ? stats.sortedLargest.map(f=>`<div class="big-file-row"><div><strong>${esc(f.name)}</strong><span class="file-size-note">${esc(f.postTitle)}｜${esc(f.url)}</span></div><strong>${formatBytes(f.size||0)}</strong><button class="ghost-btn" data-delete-file="${esc(f.postId)}|${f.index}">刪除</button></div>`).join("") : '<div class="empty">目前沒有附件</div>';
-  }
-
-  let repoMb = null;
-  try{ repoMb = await fetchRepoSizeMb(); }catch(e){ console.warn(e); }
-  const displayMb = repoMb ?? (stats.knownTotal/1024/1024);
-  const percent = Math.min(100, Math.round(displayMb / 1000 * 100));
-  const status = capacityStatusByMb(displayMb);
-
-  if($("repoSizeText")) $("repoSizeText").textContent = `${displayMb.toFixed(1)} MB / 1000 MB`;
-  if($("repoStatusText")) $("repoStatusText").textContent = repoMb === null ? "未讀到 GitHub Repository 實際容量，目前顯示附件估算值。" : "GitHub Repository 實際容量。";
-  if($("repoPercentText")) $("repoPercentText").textContent = `${percent}%`;
-  if($("repoLightText")) $("repoLightText").textContent = status.light;
-  if($("capacityBarFill")) $("capacityBarFill").style.width = percent + "%";
-  if($("sidebarCapacityStatus")) $("sidebarCapacityStatus").innerHTML = `v5.1<br>${status.light} ${displayMb.toFixed(0)}MB`;
 }
 async function deleteGithubFileIfPossible(file){
   const path=file?.path || "";
@@ -373,9 +265,9 @@ function renderLibrary(){
 function normalizeLibraryUrl(url){ if(!url) return "#"; if(url.startsWith("http")||url.startsWith("../")) return url; return "../"+url.replace(/^\//,""); }
 function editPost(id){
   const a=announcements.find(x=>x.id===id); if(!a) return;
-  showView("posts"); $("editId").value=id; $("formTitle").textContent="修改內容"; $("title").value=a.title||""; $("content").value=a.content||""; $("date").value=a.date||""; $("deadline").value=a.deadline||""; $("category").value=a.category||"公告"; $("published").checked=canAssistantDraft()?false:a.published!==false; $("pinned").checked=canAssistantDraft()?false:!!a.pinned; $("templateSelect").value=""; uploadedImages=a.images||[]; uploadedFiles=a.files||[]; $("imageUrlInput").value=""; $("fileUrlInput").value=""; renderPreviews(); applyRoleUi(); scrollTo({top:0,behavior:"smooth"});
+  showView("posts"); $("editId").value=id; $("formTitle").textContent="修改內容"; $("title").value=a.title||""; $("content").value=a.content||""; $("date").value=a.date||""; $("deadline").value=a.deadline||""; $("category").value=a.category||"公告"; $("published").checked=canAssistantDraft()?false:a.published!==false; $("pinned").checked=canAssistantDraft()?false:!!a.pinned; uploadedImages=a.images||[]; uploadedFiles=a.files||[]; $("imageUrlInput").value=""; $("fileUrlInput").value=""; renderPreviews(); applyRoleUi(); scrollTo({top:0,behavior:"smooth"});
 }
-function resetForm(){ $("editId").value=""; $("formTitle").textContent="新增內容"; $("templateSelect").value=""; $("title").value=""; $("content").value=""; $("category").value="公告"; $("published").checked=!canAssistantDraft(); $("pinned").checked=false; $("date").valueAsDate=new Date(); $("deadline").value=""; $("imageUrlInput").value=""; $("fileUrlInput").value=""; uploadedImages=[]; uploadedFiles=[]; renderPreviews(); applyRoleUi(); }
+function resetForm(){ $("editId").value=""; $("formTitle").textContent="新增內容"; $("title").value=""; $("content").value=""; $("category").value="公告"; $("published").checked=!canAssistantDraft(); $("pinned").checked=false; $("date").valueAsDate=new Date(); $("deadline").value=""; $("imageUrlInput").value=""; $("fileUrlInput").value=""; uploadedImages=[]; uploadedFiles=[]; renderPreviews(); applyRoleUi(); }
 function currentFormData(){
   const urlImages=$("imageUrlInput").value.split("\n").map(x=>x.trim()).filter(Boolean).map(url=>({url,name:url.split("/").pop()}));
   const urlFiles=$("fileUrlInput").value.split("\n").map(x=>x.trim()).filter(Boolean).map(line=>{const [name,url]=line.split("|").map(x=>x.trim()); return {name:name||url,url:url||name};});

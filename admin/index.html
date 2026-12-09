@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MRP Admin</title>
+<title>公告管理｜資源教室</title>
 <link rel="stylesheet" href="../shared/css/theme.css">
-<link rel="stylesheet" href="./css/admin.css">
+<link rel="stylesheet" href="./css/admin.css?v=20261209-purple">
 </head>
 <body>
 <div id="loginView" class="login-view">
   <div class="login-card">
     <div class="logo">M</div>
-    <h1>MUST Resource Platform</h1>
+    <div class="eyebrow">MUST Resource Platform</div>
+    <h1>資源教室公告管理</h1>
     <p>請使用授權 Google 帳號登入後台。</p>
     <button id="loginBtn" class="primary-btn wide">使用 Google 登入</button>
     <a href="../frontend/" class="text-link">回前台</a>
@@ -25,10 +26,8 @@
       <button class="nav-item active" data-view="dashboard">🏠 儀表板</button>
       <button class="nav-item" data-view="posts">📢 公告管理</button>
       <button class="nav-item" data-view="library">📁 附件中心</button>
-      <button class="nav-item" data-view="capacity">💾 容量管理</button>
-      <button class="nav-item" data-view="settings">⚙ 系統設定</button>
     </nav>
-    <div class="version-pill">v5.1.1</div><div id="sidebarCapacityStatus" class="capacity-mini">v5.1.1<br>容量讀取中...</div><div class="side-note"><strong>不放個資原則</strong><p>此平台只放公開資訊。</p></div>
+    <div class="version-pill">公告管理</div><div class="side-note"><strong>不放個資原則</strong><p>此平台只放公開資訊。</p></div>
   </aside>
 
   <main class="dashboard">
@@ -52,31 +51,6 @@
         <form id="postForm" class="panel editor-panel">
           <div class="panel-head"><h2 id="formTitle">新增內容</h2><button type="button" id="resetBtn" class="ghost-btn">清空</button></div>
           <input type="hidden" id="editId">
-
-          <div class="ai-box">
-            <div class="ai-title">🤖 AI 公告助手</div>
-            <p class="small-note ai-note">先輸入原始內容，再選擇需要的版本。AI 會保留日期、對象、附件與原有列點，不會自行補資料。</p>
-            <div class="tool-row">
-              <button type="button" class="primary-btn ai-action" data-ai="smart">✨ 智慧整理</button>
-              <button type="button" class="ghost-btn ai-action" data-ai="formal">正式優化</button>
-              <button type="button" class="ghost-btn ai-action" data-ai="student">學生白話版</button>
-              <button type="button" class="ghost-btn ai-action" data-ai="line">LINE 貼文</button>
-              <button type="button" class="ghost-btn ai-action" data-ai="short">500字內</button>
-              <button type="button" class="ghost-btn ai-action" data-ai="proofread">只校對不改寫</button>
-            </div>
-            <label for="aiCustomInstruction" class="ai-custom-label">補充要求（可不填）</label>
-            <input id="aiCustomInstruction" class="field" placeholder="例如：請特別提醒學生攜帶學生證">
-            <p class="small-note">AI 由資源教室共用安全服務處理，不需要在此電腦設定 API Key。</p>
-          </div>
-
-          <label>公告模板</label>
-          <select id="templateSelect" class="field">
-            <option value="">不套用模板</option>
-            <option value="activity">活動通知</option>
-            <option value="scholarship">獎助學金</option>
-            <option value="course">修課通知</option>
-            <option value="general">一般公告</option>
-          </select>
 
           <label>標題</label>
           <input id="title" class="field">
@@ -114,7 +88,7 @@
         </form>
 
         <section class="panel">
-          <div class="panel-head"><h2>內容列表</h2><input id="adminSearch" class="field mini-search" placeholder="搜尋內容..."></div>
+          <div class="panel-head"><h2>內容列表</h2><input id="adminSearch" aria-label="搜尋公告內容" class="field mini-search" placeholder="搜尋內容..."></div>
           <div id="postList" class="admin-list">載入中...</div>
         </section>
       </section>
@@ -129,60 +103,6 @@
 
 
 
-    <section id="view-capacity" class="view hidden">
-      <section class="panel">
-        <div class="panel-head">
-          <h2>💾 容量管理中心</h2>
-          <button id="refreshCapacityBtn" type="button" class="ghost-btn">重新整理容量</button>
-        </div>
-
-        <section class="capacity-hero">
-          <div>
-            <div class="eyebrow">GitHub Repository</div>
-            <h2 id="repoSizeText">容量讀取中...</h2>
-            <p id="repoStatusText">由共用上傳服務讀取素材 Repository 容量。</p>
-          </div>
-          <div class="capacity-ring">
-            <strong id="repoPercentText">--%</strong>
-            <span id="repoLightText">⚪</span>
-          </div>
-        </section>
-
-        <div class="capacity-bar"><div id="capacityBarFill"></div></div>
-
-        <section class="stats capacity-stats">
-          <div class="stat-card"><span>公告數</span><strong id="capPostCount">0</strong></div>
-          <div class="stat-card"><span>附件數</span><strong id="capFileCount">0</strong></div>
-          <div class="stat-card"><span>附件估算</span><strong id="capKnownSize">0 MB</strong></div>
-          <div class="stat-card"><span>最大附件</span><strong id="capLargestFile">-</strong></div>
-        </section>
-
-        <section class="capacity-grid">
-          <div class="capacity-card"><h3>依檔案類型</h3><div id="typeStats"></div></div>
-          <div class="capacity-card"><h3>依年度</h3><div id="yearStats"></div></div>
-        </section>
-
-        <section class="capacity-card">
-          <h3>大型附件 Top 10</h3>
-          <div id="largestFilesList"></div>
-        </section>
-      </section>
-    </section>
-
-    <section id="view-settings" class="view hidden">
-      <section class="panel">
-        <h2>⚙ 系統設定</h2>
-
-        <div class="portal-managed-note"><strong>☁ 圖片與附件共用上傳服務</strong><p>已連接 Cloudflare Worker。老師與小幫手換電腦使用時，不需要設定 GitHub Token。</p></div>
-
-        <hr class="soft-line">
-
-        <div class="portal-managed-note"><strong>🤖 AI 公告助手已連接共用 Worker</strong><p>所有老師與小幫手可直接使用，不需要在瀏覽器儲存 OpenAI API Key。</p></div>
-
-        <hr class="soft-line">
-        <div class="portal-managed-note"><strong>👥 老師權限已由資源教室行政平台統一管理</strong><p>需要新增、停用或調整公告後台權限時，請回 Portal 的「管理中心」操作。</p></div>
-      </section>
-    </section>
 
   </main>
 </div>
@@ -194,18 +114,6 @@
   </div>
 </div>
 
-<div id="aiModal" class="admin-modal hidden">
-  <div class="admin-modal-card">
-    <button type="button" id="closeAiBtn" class="modal-close">×</button>
-    <h2>🤖 AI 產生結果</h2>
-    <textarea id="aiResult" class="field ai-result"></textarea>
-    <div class="tool-row">
-      <button type="button" id="applyAiBtn" class="primary-btn">套用到公告內容</button>
-      <button type="button" id="copyAiBtn" class="ghost-btn">複製文字</button>
-    </div>
-  </div>
-</div>
-
-<script type="module" src="./js/admin.js?v=20261105-login"></script>
+<script type="module" src="./js/admin.js?v=20261209-purple"></script>
 </body>
 </html>
