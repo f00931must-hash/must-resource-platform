@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>資源教室公告平台</title>
 <link rel="stylesheet" href="../shared/css/theme.css">
-<link rel="stylesheet" href="./css/front.css">
+<link rel="stylesheet" href="./css/front.css?v=20261209-purple">
 </head>
 <body>
 <main class="front-wrap">
 <section class="hero">
   <div>
     <div class="eyebrow">MUST Resource Platform</div>
-    <h1>📢 資源教室公告平台</h1>
+    <h1>資源教室公告平台</h1>
     <p>公告、活動、修課通知、獎助學金與公開附件都放在這裡。</p>
   </div>
   <a class="admin-entry" href="../admin/">管理後台</a>
@@ -32,8 +32,8 @@
 <section id="announcementList" class="post-grid"><div class="empty">公告載入中...</div></section>
 </main>
 <div id="modal" class="modal" onclick="closeByBg(event)">
-  <article class="modal-card"><button class="modal-close" onclick="closeModal()">×</button><div id="modalContent"></div></article>
+  <article class="modal-card" role="dialog" aria-modal="true" aria-label="公告全文"><header class="reader-bar"><span>公告閱讀室</span><button class="modal-close" aria-label="關閉公告" onclick="closeModal()">×</button></header><div class="page-stage"><div id="modalContent" tabindex="-1"></div></div><nav class="reader-nav" aria-label="公告翻頁"><button id="prevPost" type="button">← 上一篇</button><span id="pagePosition" aria-live="polite"></span><button id="nextPost" type="button">下一篇 →</button></nav></article>
 </div>
-<script type="module" src="./js/front.js"></script>
+<script type="module" src="./js/front.js?v=20261209-purple"></script>
 </body>
 </html>

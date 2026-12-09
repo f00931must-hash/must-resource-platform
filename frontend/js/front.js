@@ -4,6 +4,9 @@ import { collection, query, orderBy, onSnapshot } from "https://www.gstatic.com/
 let announcements = [];
 let currentCategory = "全部";
 let activePostId = "";
+let visiblePosts = [];
+let pageBusy = false;
+let returnFocus = null;
 let pendingPostId = new URLSearchParams(window.location.search).get("post") || "";
 const list = document.getElementById("announcementList");
 
@@ -107,6 +110,7 @@ function render() {
       : new Date(a.date) - new Date(b.date);
   });
 
+  visiblePosts = data;
   if (!data.length) {
     list.innerHTML = '<div class="empty">目前沒有符合的公告</div>';
     return;
@@ -114,7 +118,7 @@ function render() {
 
   list.innerHTML = data.map((a) => {
     const firstImage = normalizeUrl(a.images?.[0]?.url || "");
-    return `<article class="post-card ${a.category}">
+    return `<article class="post-card ${escapeHtml(a.category)}">
       <div class="tag-row">
         <span class="badge">${a.pinned ? "📌 置頂・" : ""}${escapeHtml(a.category)}</span>
         ${isNew(a) ? '<span class="new-badge">NEW</span>' : ""}
@@ -124,7 +128,7 @@ function render() {
       <div class="preview">${escapeHtml(a.content || "")}</div>
       <div class="meta">
         <span>📅 ${escapeHtml(a.date)}</span>
-        <span class="open-btn" data-id="${a.id}">查看全文 →</span>
+        <button type="button" class="open-btn" data-id="${escapeHtml(a.id)}">翻閱公告 ↗</button>
       </div>
     </article>`;
   }).join("");
@@ -170,6 +174,8 @@ function openModal(id, { updateUrl = true } = {}) {
     if (id) alert("這篇公告不存在、尚未發布或已截止。");
     return;
   }
+  const wasOpen = !!activePostId;
+  if (!wasOpen) returnFocus = document.activeElement;
   activePostId = id;
 
   const imgs = (a.images || [])
@@ -209,6 +215,18 @@ function openModal(id, { updateUrl = true } = {}) {
   document.querySelectorAll("[data-copy-file]").forEach((button) => {
     button.onclick = () => copyText(absoluteUrl(button.dataset.copyFile), "附件網址已複製，請貼到 Chrome／Safari 開啟下載。");
   });
+  const content = document.getElementById("modalContent");
+  content.scrollTop = 0;
+  const position = visiblePosts.findIndex(post => post.id === id);
+  document.getElementById("prevPost").disabled = position <= 0;
+  document.getElementById("nextPost").disabled = position < 0 || position >= visiblePosts.length - 1;
+  document.getElementById("pagePosition").textContent = position < 0 ? "公告全文" : `${position + 1} / ${visiblePosts.length}`;
+  if (!wasOpen) {
+    content.classList.remove("paper-opening");
+    void content.offsetWidth;
+    content.classList.add("paper-opening");
+    document.querySelector(".modal-close").focus();
+  }
   if (updateUrl) history.pushState({ post: id }, "", postUrl(id));
 }
 
@@ -216,6 +234,9 @@ window.closeModal = () => {
   document.getElementById("modal").style.display = "none";
   document.body.classList.remove("modal-open");
   activePostId = "";
+  document.querySelectorAll(".page-leaf").forEach(leaf => leaf.remove());
+  pageBusy = false;
+  returnFocus?.focus();
   const url = new URL(window.location.href);
   if (url.searchParams.has("post")) {
     url.searchParams.delete("post");
@@ -245,7 +266,42 @@ window.addEventListener("popstate", () => {
   else if (activePostId) closeModal();
 });
 
+function turnPage(direction) {
+  if (pageBusy || !activePostId) return;
+  const position = visiblePosts.findIndex(post => post.id === activePostId);
+  const next = visiblePosts[position + direction];
+  if (position < 0 || !next) return;
+  const content = document.getElementById("modalContent");
+  const leaf = content.cloneNode(true);
+  leaf.removeAttribute("id");
+  leaf.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+  leaf.className = "page-leaf";
+  leaf.inert = true;
+  leaf.setAttribute("aria-hidden", "true");
+  openModal(next.id, { updateUrl: false });
+  history.replaceState({ post: next.id }, "", postUrl(next.id));
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  pageBusy = true;
+  document.querySelector(".page-stage").appendChild(leaf);
+  leaf.scrollTop = 0;
+  leaf.classList.add(direction > 0 ? "turn-next" : "turn-prev");
+  setTimeout(() => { leaf.remove(); pageBusy = false; }, 700);
+}
+document.getElementById("prevPost").onclick = () => turnPage(-1);
+document.getElementById("nextPost").onclick = () => turnPage(1);
+
+// Keep keyboard focus inside the reader while it is open.
 document.addEventListener("keydown", (event) => {
+  if (activePostId && event.key === "Tab") {
+    const items = [...document.querySelector(".modal-card").querySelectorAll('button:not(:disabled), a[href], [tabindex="0"]')];
+    const first = items[0], last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  }
+  if (activePostId && !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) {
+    if (event.key === "ArrowRight") { event.preventDefault(); turnPage(1); }
+    if (event.key === "ArrowLeft") { event.preventDefault(); turnPage(-1); }
+  }
   if (event.key === "Escape" && activePostId) closeModal();
 });
 
