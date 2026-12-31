@@ -1,11 +1,21 @@
 import { db, auth } from "../../shared/js/firebase-app.js";
 import { allowedAdmins, uploadServiceConfig } from "../../shared/js/firebase-config.js";
-import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut as firebaseSignOut , signInWithCustomToken, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDoc, setDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 console.log("MUST Resource Platform Admin v5.1 loaded");
 const $ = id => document.getElementById(id);
 const provider = new GoogleAuthProvider();
+
+// Optional helper sign-in bridge; the original Google path remains available.
+let helperSession={logout:()=>firebaseSignOut(auth),beforeGoogleLogin:async()=>{}};
+const signOut=selectedAuth=>selectedAuth===auth?helperSession.logout():firebaseSignOut(selectedAuth);
+try{
+  const module=await Promise.race([import("https://f00931must-hash.github.io/must-resource-center/helper-accounts/child-session.mjs?v=20261231-nas1"),new Promise((_,reject)=>setTimeout(()=>reject(new Error("optional-helper-bridge-timeout")),3000))]);
+  helperSession=await module.prepareHelperSession({auth,system:"announcement",signInWithCustomToken,signOut:firebaseSignOut,setPersistence,browserLocalPersistence});
+}catch{/* Optional bridge failure does not interrupt existing Google login. */}
+async function helperGooglePopup(...args){await helperSession.beforeGoogleLogin();return signInWithPopup(...args)}
+
 let announcements = [], adminKeyword = "", uploadedImages = [], uploadedFiles = [], staffUsers = [], currentUser = null, currentRole = "guest";
 const builtInSuperAdmins = (allowedAdmins || []).map(normalizeEmail);
 
@@ -17,7 +27,7 @@ function canAssistantDraft(){ return currentRole === "assistant"; }
 function on(id, ev, fn){ const el=$(id); if(el) el.addEventListener(ev, fn); }
 
 on("loginBtn","click",async()=>{
-  try{ $("loginBtn").disabled=true; $("loginBtn").textContent="登入中..."; await auth.authStateReady(); if(!auth.currentUser) await signInWithPopup(auth,provider); }
+  try{ $("loginBtn").disabled=true; $("loginBtn").textContent="登入中..."; await auth.authStateReady(); if(!auth.currentUser) await helperGooglePopup(auth,provider); }
   catch(e){ console.error(e); alert("Google 登入失敗：\n"+(e.message||e.code)); }
   finally{ $("loginBtn").disabled=false; $("loginBtn").textContent="使用 Google 登入"; }
 });
@@ -283,3 +293,4 @@ function makeLineText(a){ const files=(a.files||[]).map(f=>`📎 ${f.name}`).joi
 async function copyLineText(id){ const a=announcements.find(x=>x.id===id); if(!a) return; await navigator.clipboard.writeText(makeLineText(a)); alert("已複製 LINE 版本文字"); }
 async function copyLineTextFromForm(){ const a=currentFormData(); await navigator.clipboard.writeText(makeLineText(a)); alert("已複製 LINE 版本文字"); }
 function esc(str){ return String(str).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m])); }
+

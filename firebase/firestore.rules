@@ -2,6 +2,42 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Additional gate for NAS-issued helper sessions. Existing Google rules below
+    // are preserved; a delegated session can never become a teacher session.
+    function helperLoginAllowed() {
+      return request.auth == null
+        || request.auth.token.firebase.sign_in_provider != 'custom'
+        || helperCustomLogin();
+    }
+    function helperCustomLogin() {
+      return request.auth.token.get('helperBridge', 0) == 1
+        && request.auth.token.get('helperProject', '') == 'must-resource-platform'
+        && request.auth.token.get('helperSessionId', '') is string
+        && request.auth.token.get('helperSessionId', '').matches('^[a-f0-9-]{36}$')
+        && exists(/databases/$(database)/documents/helperLoginSessions/$(request.auth.token.helperSessionId))
+        && helperSessionValid(get(/databases/$(database)/documents/helperLoginSessions/$(request.auth.token.helperSessionId)).data);
+    }
+    function helperSessionValid(s) {
+      return s.enabled == true && s.uid == request.auth.uid
+        && s.email == request.auth.token.email.lower()
+        && s.portalUid == request.auth.token.get('helperPortalUid', '')
+        && s.ownerEmail == request.auth.token.get('helperOwner', '')
+        && s.expiresAtMs > request.time.toMillis()
+        && helperMembershipMatches(s);
+    }
+
+    function helperMembershipMatches(s) {
+      let a = get(/databases/$(database)/documents/settings/admins).data;
+      return s.get('memberIndex', -1) is int && s.get('memberIndex', -1) >= 0
+        && s.memberIndex < a.users.size()
+        && a.users[s.memberIndex].email.lower() == s.email
+        && a.users[s.memberIndex].get('role', '') == 'assistant'
+        && a.users[s.memberIndex].get('enabled', true) == true
+        && a.users[s.memberIndex].get('ownerEmail', '').lower() == s.ownerEmail
+        && s.email in a.get('assistants', []) && !(s.email in a.get('teachers', [])) && !(s.email in a.get('superAdmins', []));
+    }
+
     function signedIn() {
       return request.auth != null && request.auth.token.email != null;
     }
@@ -34,15 +70,16 @@ service cloud.firestore {
 
     match /announcements/{docId} {
       allow read: if true;
-      allow create: if isTeacher() || (isAssistant() && request.resource.data.published == false);
-      allow update: if isTeacher() || (isAssistant() && request.resource.data.published == false);
-      allow delete: if isTeacher();
+      allow create: if helperLoginAllowed() && (isTeacher() || (isAssistant() && request.resource.data.published == false));
+      allow update: if helperLoginAllowed() && (isTeacher() || (isAssistant() && request.resource.data.published == false));
+      allow delete: if helperLoginAllowed() && (isTeacher());
     }
 
     match /settings/admins {
-      allow read: if isAnyStaff() || isBuiltInSuperAdmin();
-      allow create, update: if isSuperAdmin() || isBuiltInSuperAdmin();
-      allow delete: if false;
+      allow read: if helperLoginAllowed() && (isAnyStaff() || isBuiltInSuperAdmin());
+      allow create, update: if helperLoginAllowed() && (isSuperAdmin() || isBuiltInSuperAdmin());
+      allow delete: if helperLoginAllowed() && (false);
     }
   }
 }
+
