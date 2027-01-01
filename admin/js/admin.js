@@ -1,3 +1,4 @@
+import {installSiteNasFiles} from "../../shared/js/site-nas-files.mjs?v=20270101-upload1";
 import {nasPublicUrl} from "../../shared/js/nas-public-files.mjs?v=20270101-nas1";
 import { db, auth } from "../../shared/js/firebase-app.js";
 import { allowedAdmins, uploadServiceConfig } from "../../shared/js/firebase-config.js";
@@ -18,6 +19,7 @@ try{
 async function helperGooglePopup(...args){await helperSession.beforeGoogleLogin();return signInWithPopup(...args)}
 
 let announcements = [], adminKeyword = "", uploadedImages = [], uploadedFiles = [], staffUsers = [], currentUser = null, currentRole = "guest";
+const nasFiles=installSiteNasFiles({system:"announcement",getUser:()=>currentUser});
 const builtInSuperAdmins = (allowedAdmins || []).map(normalizeEmail);
 
 function normalizeEmail(email){ return String(email || "").trim().toLowerCase(); }
@@ -166,7 +168,7 @@ async function handleFiles(files,type){
       form.append("system",uploadServiceConfig.system||"announcement");
       form.append("category",type==="image"?"images":"attachments");
       form.append("referenceId",$("editId")?.value||"new-post");
-      const result=await uploadServiceRequest("/upload",{method:"POST",body:form});
+      const result=await nasFiles.enabled()?{file:await nasFiles.upload(file,{title:$("title").value,date:$("date").value||undefined})}:await uploadServiceRequest("/upload",{method:"POST",body:form});
       const item={
         name:file.name,
         url:result.file.url,
@@ -202,6 +204,7 @@ function formatBytes(bytes){
 }
 async function deleteGithubFileIfPossible(file){
   const path=file?.path || "";
+  if(path.startsWith("nas-public/"))return {nas:true,legacy:false};
   if(!path || !path.startsWith("uploads/")) return {legacy:true};
   await uploadServiceRequest("/delete",{
     method:"POST",
@@ -216,12 +219,12 @@ async function deleteAttachment(postId, fileIndex){
   const files = [...(post.files || [])];
   const file = files[Number(fileIndex)];
   if(!file) return alert("找不到附件。");
-  if(!confirm(`確定刪除附件？\n\n${file.name}\n\n公告文字會保留，附件會永久刪除。`)) return;
+  if(!confirm(file.path?.startsWith("nas-public/")?`確定從公告移除此附件？\n\n${file.name}\n\n公告文字與 NAS 原檔會保留。`:`確定刪除附件？\n\n${file.name}\n\n公告文字會保留，附件會永久刪除。`)) return;
   try{
     const deletion=await deleteGithubFileIfPossible(file);
     files.splice(Number(fileIndex),1);
     await updateDoc(doc(db,"announcements",postId), {files, updatedAt:serverTimestamp()});
-    alert(deletion.legacy?"附件已從公告移除。這是舊版檔案，原 Repository 內的實體檔案未自動刪除。":"附件已刪除，公告已保留。");
+    alert(deletion.nas?"附件連結已從公告移除，NAS 原檔保留。":deletion.legacy?"附件已從公告移除。這是舊版檔案，原 Repository 內的實體檔案未自動刪除。":"附件已刪除，公告已保留。");
   }catch(e){
     console.error(e);
     alert("刪除失敗：\n"+e.message);
@@ -238,7 +241,7 @@ async function deleteAllAttachments(postId){
       await deleteGithubFileIfPossible(file);
     }
     await updateDoc(doc(db,"announcements",postId), {files:[], updatedAt:serverTimestamp()});
-    alert("這篇公告的附件已全部刪除，公告已保留。");
+    alert(files.some(f=>f.path?.startsWith("nas-public/"))?"附件連結已全部從公告移除，NAS 原檔與公告文字保留。":"這篇公告的附件已全部刪除，公告已保留。");
   }catch(e){
     console.error(e);
     alert("刪除失敗：\n"+e.message);
@@ -294,5 +297,6 @@ function makeLineText(a){ const files=(a.files||[]).map(f=>`📎 ${f.name}`).joi
 async function copyLineText(id){ const a=announcements.find(x=>x.id===id); if(!a) return; await navigator.clipboard.writeText(makeLineText(a)); alert("已複製 LINE 版本文字"); }
 async function copyLineTextFromForm(){ const a=currentFormData(); await navigator.clipboard.writeText(makeLineText(a)); alert("已複製 LINE 版本文字"); }
 function esc(str){ return String(str).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m])); }
+
 
 
