@@ -1,9 +1,10 @@
+import {nasPublicUrl} from "../../shared/js/nas-public-files.mjs?v=20270101-nas1";
 import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
 
 const params = new URLSearchParams(window.location.search);
-const fileUrl = params.get("file") || "";
+const fileUrl = nasPublicUrl(params.get("file") || "");
 const fileName = params.get("name") || "PDF 附件";
 const viewer = document.getElementById("viewer");
 const status = document.getElementById("pageStatus");
@@ -70,3 +71,4 @@ async function renderPdf() {
 }
 
 renderPdf();
+

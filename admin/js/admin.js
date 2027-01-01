@@ -1,3 +1,4 @@
+import {nasPublicUrl} from "../../shared/js/nas-public-files.mjs?v=20270101-nas1";
 import { db, auth } from "../../shared/js/firebase-app.js";
 import { allowedAdmins, uploadServiceConfig } from "../../shared/js/firebase-config.js";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut as firebaseSignOut , signInWithCustomToken, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
@@ -272,7 +273,7 @@ function renderLibrary(){
   if(!groups.length){ $("libraryList").innerHTML='<div class="empty">目前沒有附件</div>'; return; }
   $("libraryList").innerHTML=groups.map(a=>`<div class="library-group"><h3>${esc(a.title)}</h3><div class="library-meta">分類：${esc(a.category)}｜日期：${esc(a.date)}｜附件 ${(a.files||[]).length} 個</div><div class="library-actions"><button class="ghost-btn" data-delete-all-files="${a.id}">刪除本公告全部附件</button></div>${(a.files||[]).map((f,i)=>`<div class="library-file"><span>📎</span><span>${esc(f.name)}<small>${formatBytes(f.size||0)}｜${esc(f.url)}</small></span><button class="ghost-btn" data-delete-file="${a.id}|${i}">刪除</button></div>`).join("")}</div>`).join("");
 }
-function normalizeLibraryUrl(url){ if(!url) return "#"; if(url.startsWith("http")||url.startsWith("../")) return url; return "../"+url.replace(/^\//,""); }
+function normalizeLibraryUrl(url){ url=nasPublicUrl(url); if(!url) return "#"; if(url.startsWith("http")||url.startsWith("../")) return url; return "../"+url.replace(/^\//,""); }
 function editPost(id){
   const a=announcements.find(x=>x.id===id); if(!a) return;
   showView("posts"); $("editId").value=id; $("formTitle").textContent="修改內容"; $("title").value=a.title||""; $("content").value=a.content||""; $("date").value=a.date||""; $("deadline").value=a.deadline||""; $("category").value=a.category||"公告"; $("published").checked=canAssistantDraft()?false:a.published!==false; $("pinned").checked=canAssistantDraft()?false:!!a.pinned; uploadedImages=a.images||[]; uploadedFiles=a.files||[]; $("imageUrlInput").value=""; $("fileUrlInput").value=""; renderPreviews(); applyRoleUi(); scrollTo({top:0,behavior:"smooth"});
@@ -283,7 +284,7 @@ function currentFormData(){
   const urlFiles=$("fileUrlInput").value.split("\n").map(x=>x.trim()).filter(Boolean).map(line=>{const [name,url]=line.split("|").map(x=>x.trim()); return {name:name||url,url:url||name};});
   return {title:$("title").value.trim()||"",category:$("category").value,date:$("date").value,deadline:$("deadline").value,content:$("content").value.trim(),images:[...uploadedImages,...urlImages],files:[...uploadedFiles,...urlFiles]};
 }
-function normalizePreviewUrl(url){ if(!url) return ""; if(url.startsWith("http")||url.startsWith("../")) return url; return "../"+url.replace(/^\//,""); }
+function normalizePreviewUrl(url){ url=nasPublicUrl(url); if(!url) return ""; if(url.startsWith("http")||url.startsWith("../")) return url; return "../"+url.replace(/^\//,""); }
 function showPreviewFromForm(){
   const a=currentFormData(); const imgs=(a.images||[]).map(img=>`<img class="preview-cover" src="${normalizePreviewUrl(img.url)}">`).join(""); const files=(a.files||[]).map(f=>`<div class="field">📎 ${esc(f.name)}</div>`).join("");
   $("previewContent").innerHTML=`<span class="badge">${esc(a.category)}</span><h2>${esc(a.title||"(未輸入標題)")}</h2><p>📅 ${esc(a.date||"未設定")} ${a.deadline?`　⏰ 截止：${esc(a.deadline)}`:""}</p>${imgs}<div class="preview-content">${esc(a.content||"")}</div>${files?`<h3>附件下載</h3>${files}`:""}`;
@@ -293,4 +294,5 @@ function makeLineText(a){ const files=(a.files||[]).map(f=>`📎 ${f.name}`).joi
 async function copyLineText(id){ const a=announcements.find(x=>x.id===id); if(!a) return; await navigator.clipboard.writeText(makeLineText(a)); alert("已複製 LINE 版本文字"); }
 async function copyLineTextFromForm(){ const a=currentFormData(); await navigator.clipboard.writeText(makeLineText(a)); alert("已複製 LINE 版本文字"); }
 function esc(str){ return String(str).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m])); }
+
 

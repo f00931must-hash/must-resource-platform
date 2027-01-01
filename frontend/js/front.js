@@ -1,3 +1,4 @@
+import {nasPublicUrl} from "../../shared/js/nas-public-files.mjs?v=20270101-nas1";
 import { db } from "../../shared/js/firebase-app.js";
 import { collection, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
@@ -39,6 +40,7 @@ function isNew(item) {
 }
 
 function normalizeUrl(url) {
+  url=nasPublicUrl(url);
   if (!url) return "";
   if (url.startsWith("http") || url.startsWith("../")) return url;
   return "../" + url.replace(/^\//, "");
@@ -314,3 +316,4 @@ function escapeHtml(str) {
     "'": "&#039;"
   }[m]));
 }
+
