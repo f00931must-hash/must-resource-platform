@@ -1,4 +1,4 @@
-import {installSiteNasFiles} from "../../shared/js/site-nas-files.mjs?v=20270101-upload1";
+import {installSiteNasFiles} from "../../shared/js/site-nas-files.mjs?v=20270101-upload2";
 import {nasPublicUrl} from "../../shared/js/nas-public-files.mjs?v=20270101-nas1";
 import { db, auth } from "../../shared/js/firebase-app.js";
 import { allowedAdmins, uploadServiceConfig } from "../../shared/js/firebase-config.js";

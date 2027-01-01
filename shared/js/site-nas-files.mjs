@@ -14,7 +14,7 @@ export function createSiteNasFiles({system,getUser,progress=()=>{},fetcher=fetch
  }};
 }
 export function installSiteNasFiles({system,getUser,document:doc=document,fetcher=fetch}){
- const anchor=doc.getElementById(system==='announcement'?'filePreview':'attachmentsBox');const status=doc.createElement('p');status.id='nasUploadStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');const button=doc.createElement('button');button.type='button';button.className='ghost-btn';button.textContent='檢查 NAS 上傳連線';anchor?.parentElement.append(button,status);
+ const anchor=doc.getElementById(system==='announcement'?'filePreview':'attachmentsBox');const status=doc.createElement('p');status.id='nasUploadStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');const button=doc.createElement('button');button.type='button';button.className='ghost-btn';button.textContent='檢查 NAS 上傳連線';const panel=doc.createElement('div');panel.className='nas-upload-check';panel.append(button,status);anchor?.insertAdjacentElement('afterend',panel);
  const client=createSiteNasFiles({system,getUser,fetcher,progress:message=>{status.textContent=message}});
  button.onclick=async()=>{button.disabled=true;status.textContent='正在檢查附件儲存連線…';try{const r=await client.status();if(r.ready!==true||r.chunkSize!==CHUNK||r.maxSize!==MAX)throw Error('NAS 服務版本不符');status.textContent='NAS 上傳連線正常，已有 '+r.count+' 份新附件。'+(await client.enabled()?'新上傳會存到 NAS。':'正式上傳尚未切換。');}catch(e){status.textContent='NAS 上傳連線尚未就緒：'+e.message;}finally{button.disabled=false}};
  return client;
