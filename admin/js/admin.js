@@ -1,3 +1,4 @@
+import {restoreStoredAuth,adminSignInController} from "../../shared/js/admin-session.mjs?v=20270101-auth1";
 import {installSiteNasFiles} from "../../shared/js/site-nas-files.mjs?v=20270101-upload2";
 import {nasPublicUrl} from "../../shared/js/nas-public-files.mjs?v=20270101-nas1";
 import { db, auth } from "../../shared/js/firebase-app.js";
@@ -8,6 +9,9 @@ import { collection, addDoc, updateDoc, deleteDoc, doc, getDoc, setDoc, query, o
 console.log("MUST Resource Platform Admin v5.1 loaded");
 const $ = id => document.getElementById(id);
 const provider = new GoogleAuthProvider();
+function announcementLoginStatus(message){let el=$("loginStatus");if(!el){el=document.createElement('p');el.id='loginStatus';el.setAttribute('role','status');el.setAttribute('aria-live','polite');$("loginBtn")?.before(el);}el.textContent=message;}
+await restoreStoredAuth({auth,setPersistence,browserLocalPersistence,button:$("loginBtn"),status:announcementLoginStatus});
+
 
 // Optional helper sign-in bridge; the original Google path remains available.
 let helperSession={logout:()=>firebaseSignOut(auth),beforeGoogleLogin:async()=>{}};
@@ -29,24 +33,28 @@ function canManagePosts(){ return currentRole === "superAdmin" || currentRole ==
 function canAssistantDraft(){ return currentRole === "assistant"; }
 function on(id, ev, fn){ const el=$(id); if(el) el.addEventListener(ev, fn); }
 
-on("loginBtn","click",async()=>{
-  try{ $("loginBtn").disabled=true; $("loginBtn").textContent="登入中..."; await auth.authStateReady(); if(!auth.currentUser) await helperGooglePopup(auth,provider); }
-  catch(e){ console.error(e); alert("Google 登入失敗：\n"+(e.message||e.code)); }
-  finally{ $("loginBtn").disabled=false; $("loginBtn").textContent="使用 Google 登入"; }
-});
+let announcementLoginAttempt=0;
+async function openAnnouncementAdmin(user){
+ const attempt=++announcementLoginAttempt;$("loginView")?.classList.remove("hidden");$("appView")?.classList.add("hidden");
+ if(unsubscribe){unsubscribe();unsubscribe=null;}
+ currentUser=user||null;currentRole="guest";
+ if(!user){announcementLoginStatus("老師請使用 Google 登入；小幫手請由入口使用帳號密碼登入。");return;}
+ const isCurrent=()=>attempt===announcementLoginAttempt&&auth.currentUser?.uid===user.uid;
+ announcementLoginStatus("正在確認公告後台權限…");let timer;
+ try{
+  await Promise.race([loadStaffUsers(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error('Login timeout'),{code:'login/timeout'})),20000);})]);
+  if(!isCurrent())return;currentRole=getRoleByEmail(user.email);
+  if(currentRole==="guest"){announcementLoginStatus("這個帳號尚未取得公告後台權限，請回入口確認並同步權限。");return;}
+  $("loginView")?.classList.add("hidden");$("appView")?.classList.remove("hidden");
+  const rec=findStaffByEmail(user.email);$("userInfo").innerHTML=`👤 ${esc(rec?.name||user.displayName||user.email)} <span class="role-badge">${roleLabel(currentRole)}</span>`;
+  announcementLoginStatus("");applyRoleUi();resetForm();listenPosts();
+ }catch(error){if(isCurrent())announcementLoginStatus("公告後台權限檢查未完成（"+String(error.code||'connection_error')+"），請按「重新確認後台權限」重試。");}
+ finally{clearTimeout(timer);}
+}
+const loginController=adminSignInController({auth,open:openAnnouncementAdmin,signIn:()=>helperGooglePopup(auth,provider),button:$("loginBtn"),status:announcementLoginStatus});
+on("loginBtn","click",loginController.login);
 on("logoutBtn","click",()=>signOut(auth));
-
-onAuthStateChanged(auth, async user=>{
-  if(!user){ $("loginView")?.classList.remove("hidden"); $("appView")?.classList.add("hidden"); return; }
-  currentUser=user;
-  await loadStaffUsers();
-  currentRole=getRoleByEmail(user.email);
-  if(currentRole==="guest"){ alert("這個帳號沒有後台權限："+user.email); signOut(auth); return; }
-  $("loginView")?.classList.add("hidden"); $("appView")?.classList.remove("hidden");
-  const rec=findStaffByEmail(user.email);
-  $("userInfo").innerHTML=`👤 ${esc(rec?.name || user.displayName || user.email)} <span class="role-badge">${roleLabel(currentRole)}</span>`;
-  applyRoleUi(); resetForm(); listenPosts();
-});
+onAuthStateChanged(auth,user=>{void loginController.restore(user);},error=>announcementLoginStatus("登入狀態讀取未完成（"+String(error.code||'connection_error')+"），請重新整理。"));
 
 async function loadStaffUsers(){
   const ref=doc(db,"settings","admins");
@@ -297,6 +305,7 @@ function makeLineText(a){ const files=(a.files||[]).map(f=>`📎 ${f.name}`).joi
 async function copyLineText(id){ const a=announcements.find(x=>x.id===id); if(!a) return; await navigator.clipboard.writeText(makeLineText(a)); alert("已複製 LINE 版本文字"); }
 async function copyLineTextFromForm(){ const a=currentFormData(); await navigator.clipboard.writeText(makeLineText(a)); alert("已複製 LINE 版本文字"); }
 function esc(str){ return String(str).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m])); }
+
 
 
 
